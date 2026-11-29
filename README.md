@@ -24,7 +24,7 @@ Power outages, road closures, water notices, weather alerts, emergencies and Swa
 - `binary_sensor.bc_alerts_outage_at_home` turns on when your home is inside a BC Hydro outage area.
 - `binary_sensor.bc_alerts_water_notice_nearby` turns on when a water notice is within the distance you set.
 - `binary_sensor.bc_alerts_uvic_emergency` turns on when UVic's emergency page reports an emergency.
-- `sensor.bc_alerts_ferries` counts ferry alerts. Its `swartz_bay_to_tsawwassen` and `tsawwassen_to_swartz_bay` attributes list the next five sailings each way, with `time`, `vessel`, `status` (such as "Full", "23% space", "Left 9:25 am (25 min late)" or "Cancelled") and `space_pct`.
+- `sensor.bc_alerts_ferries` counts ferry alerts. Its `swartz_bay_to_tsawwassen` and `tsawwassen_to_swartz_bay` attributes list the next five sailings each way, with `time`, `vessel`, `status` (such as "Full", "23% space", "Under-height deck full (2% space overall)", "Left 9:25 am (25 min late)" or "Cancelled") and `space_pct`. A sailing counts as full, and as a sailing wait, only when all vehicle decks are full: under-height cars also board the mixed deck.
 - `binary_sensor.bc_alerts_ferry_disruption` turns on when a sailing on the route is cancelled or delayed. Sailing waits alone don't turn it on.
 - `binary_sensor.bc_alerts_feed_problem` turns on when a feed fails. The last good alerts stay in place until it recovers.
 

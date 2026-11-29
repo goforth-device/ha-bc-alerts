@@ -60,8 +60,12 @@ class Sailing:
     vessel: str
     departed: datetime | None = None
     arrived: bool = False
-    # Percent full, or None when BC Ferries hasn't published it.
+    # Percent of all vehicle deck space taken, or None when BC Ferries hasn't
+    # published it. Under-height cars also board the mixed (over-height) deck,
+    # so only this total says whether a car can still get on.
     fill: int | None = None
+    # The under-height deck alone is full; cars still go on the mixed deck.
+    under_height_full: bool = False
     cancelled: bool = False
     note: str = ""
 
@@ -110,12 +114,16 @@ def _page_url(route: str) -> str:
 
 
 def _fill(sailing: dict[str, Any]) -> int | None:
-    """Return how full the car deck is, falling back to the whole ship."""
-    if sailing.get("carCapacityKnown"):
-        return int(sailing["carFill"])
+    """Return how full the ship's vehicle decks are, all decks together."""
     if sailing.get("capacityKnown"):
         return int(sailing["fill"])
     return None
+
+
+def _under_height_full(sailing: dict[str, Any]) -> bool:
+    """Return True if the under-height deck is full."""
+    known = sailing.get("carCapacityKnown", "carFill" in sailing)
+    return bool(known) and int(sailing.get("carFill") or 0) >= 100
 
 
 def parse_v2_sailings(route: dict[str, Any], zone: tzinfo = BC_TIME) -> list[Sailing]:
@@ -139,6 +147,7 @@ def parse_v2_sailings(route: dict[str, Any], zone: tzinfo = BC_TIME) -> list[Sai
                 departed=departed,
                 arrived=status == "arrived",
                 fill=None if departed else _fill(row),
+                under_height_full=not departed and _under_height_full(row),
                 cancelled="cancel" in note.lower(),
                 note=note,
             )
@@ -160,7 +169,7 @@ def parse_legacy_sailings(
     for row in payload["sailings"]:
         scheduled = _after(previous, row["time"])
         previous = scheduled
-        fill = row.get("carFill", row.get("fill"))
+        fill = row.get("fill", row.get("carFill"))
         note = row.get("vesselStatus") or ""
         sailings.append(
             Sailing(
@@ -168,6 +177,7 @@ def parse_legacy_sailings(
                 scheduled=scheduled,
                 vessel=row.get("vesselName") or "",
                 fill=None if fill is None else int(fill),
+                under_height_full=_under_height_full(row),
                 cancelled=bool(row.get("isCancelled")) or "cancel" in note.lower(),
                 note=note,
             )
@@ -408,6 +418,8 @@ def summary(sailings: list[Sailing], now: datetime) -> list[dict[str, Any]]:
                 status += f" ({s.delay_minutes} min late)"
         elif s.full:
             status = "Full"
+        elif s.fill is not None and s.under_height_full:
+            status = f"Under-height deck full ({100 - s.fill}% space overall)"
         elif s.fill is not None:
             status = f"{100 - s.fill}% space"
         else:

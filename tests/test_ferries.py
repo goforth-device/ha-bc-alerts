@@ -37,20 +37,40 @@ def test_v2_reads_departures_and_fill():
     nine, eleven = sailings["SWBTSA"][1:3]
     assert nine.delay_minutes == 25
     assert nine.fill is None
-    assert eleven.full
+    # Under-height deck full, mixed deck 90%: 98% overall, so cars still board.
+    assert not eleven.full
+    assert eleven.under_height_full
+    assert eleven.fill == 98
     assert eleven.scheduled == datetime(2026, 11, 24, 11, 0, tzinfo=BC_TIME)
     assert sailings["SWBTSA"][4].fill is None
 
 
-def test_swartz_bay_late_departure_and_wait():
+def test_swartz_bay_late_departure():
     sailings, _ = parse_v2(fixture("ferry_v2.json"))
     alerts = {
         a.extra["kind"]: a for a in sailing_alerts("SWBTSA", sailings["SWBTSA"], NOW)
     }
-    assert set(alerts) == {"delayed", "wait"}
+    # 11:00 am has only its under-height deck full, so it is no sailing wait.
+    assert set(alerts) == {"delayed"}
     assert alerts["delayed"].title == "Swartz Bay 9:00 am sailing left 25 min late"
+
+
+def fully_booked_eleven():
+    """The saved data with the 11:00 am sailing full on every deck."""
+    payload = fixture("ferry_v2.json")
+    (route,) = [r for r in payload["routes"] if r["routeCode"] == "SWBTSA"]
+    (eleven,) = [s for s in route["sailings"] if s["scheduledTime"] == "11:00 am"]
+    eleven.update(fill=100, carFill=100, oversizeFill=100)
+    return parse_v2(payload)[0]
+
+
+def test_swartz_bay_wait_when_every_deck_is_full():
+    sailings = fully_booked_eleven()
+    alerts = {
+        a.extra["kind"]: a for a in sailing_alerts("SWBTSA", sailings["SWBTSA"], NOW)
+    }
     assert alerts["wait"].title == "1-sailing wait at Swartz Bay"
-    assert "1:00 pm (Coastal Celebration, 23% space)" in alerts["wait"].detail
+    assert "1:00 pm (Coastal Celebration, 30% space)" in alerts["wait"].detail
     assert (alerts["wait"].latitude, alerts["wait"].longitude) == (48.6889, -123.4103)
 
 
@@ -113,8 +133,8 @@ def test_summary_lists_upcoming_sailings():
     rows = summary(sailings["SWBTSA"], NOW)
     assert [r["status"] for r in rows] == [
         "Left 9:25 am (25 min late)",
-        "Full",
-        "23% space",
+        "Under-height deck full (2% space overall)",
+        "30% space",
         "Scheduled",
     ]
 
@@ -143,7 +163,7 @@ def test_a_sailing_that_never_left_is_dropped_after_a_few_hours():
 
 
 def test_a_full_sailing_that_is_boarding_is_not_a_wait():
-    sailings, _ = parse_v2(fixture("ferry_v2.json"))
+    sailings = fully_booked_eleven()
     boarding = datetime(2026, 11, 24, 18, 3, tzinfo=UTC)  # 11:03 am
     kinds = [
         a.extra["kind"] for a in sailing_alerts("SWBTSA", sailings["SWBTSA"], boarding)
